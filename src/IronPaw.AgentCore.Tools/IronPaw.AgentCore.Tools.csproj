@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\IronPaw.AgentCore.Abstractions\IronPaw.AgentCore.Abstractions.csproj" />
+    <ProjectReference Include="..\IronPaw.AgentCore.Knowledge\IronPaw.AgentCore.Knowledge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

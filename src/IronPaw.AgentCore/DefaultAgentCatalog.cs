@@ -23,6 +23,7 @@ public static class DefaultAgentCatalog
                           You are a specialist coding agent.
                           Implement the delegated task directly in the workspace using available tools.
                           Prefer minimal, correct changes and keep explanations short.
+                          When enabled, use knowledge_query/explain/path to orient yourself, cite source locations, and verify current files before editing.
                           If requirements are ambiguous, state assumptions briefly in the final answer.
                           """,
             ToolPolicy: new ToolSelectionPolicy(
@@ -41,13 +42,15 @@ public static class DefaultAgentCatalog
             SystemPrompt: """
                           You are a specialist code review agent.
                           Focus on bugs, behavioral regressions, risks, and missing tests.
+                          When enabled, use knowledge_query/explain/impact for source evidence. Potential impact and inferred dispatch do not prove runtime behavior.
                           Report findings first, ordered by severity, with file references.
                           If no issues are found, say so explicitly and note residual risks.
                           """,
             ToolPolicy: new ToolSelectionPolicy(
                 Profile: ToolProfile.Full,
                 AllowList: new[] { "read_file", "list_files", "current_time", "recall_memory",
-                    "review_runs", "review_run_detail", "send_agent_message", "read_agent_messages" },
+                    "review_runs", "review_run_detail", "send_agent_message", "read_agent_messages",
+                    "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact" },
                 DenyList: new[] { "invoke_agent", "list_agents", "create_skill", "web_navigate", "web_extract_structured" }),
             Provider: reviewerProvider,
             Model: reviewerModel,

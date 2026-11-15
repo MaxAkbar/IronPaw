@@ -100,7 +100,7 @@ public sealed class AppBootstrapperTests
     }
 
     [TestMethod]
-    public async Task ApplicationStoresPersistAcrossHostsWithoutChangingToolCatalog()
+    public async Task ApplicationStoresPersistAcrossHostsWithTheAdditiveKnowledgeToolCatalog()
     {
         var key = new SessionKey("host-storage");
         using (var first = Build(workspace: Path.Combine(_testRoot, "first")))
@@ -117,7 +117,8 @@ public sealed class AppBootstrapperTests
             Assert.AreEqual("saved", Assert.ContainsSingle(await second.TranscriptStore.LoadAsync(key, default)).Content);
             var names = first.ToolRegistry.ResolveTools(new(ToolProfile.Full, SenderIsOwner: true)).Select(t => t.Descriptor.Name).Order().ToArray();
             Assert.AreSequenceEqual(new[] { "current_time", "request_input", "list_files", "read_file", "write_file", "web_navigate", "web_extract_structured",
-                "save_memory", "recall_memory", "forget_memory", "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents" }.Order(), names);
+                "save_memory", "recall_memory", "forget_memory", "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents",
+                "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact" }.Order(), names);
         }
         using var reopened = Build();
         Assert.IsNotNull(await reopened.SessionStore.GetAsync(key, default));

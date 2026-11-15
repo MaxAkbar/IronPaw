@@ -178,7 +178,7 @@ public sealed class MainWindowRenderTests
     });
 
     [TestMethod]
-    public Task ApplicationPersistenceCanBeAwaitedFromBlockedDispatcherWithoutExpandingTools() => RunInSta(() =>
+    public Task ApplicationPersistenceCanBeAwaitedFromBlockedDispatcherWithAdditiveKnowledgeTools() => RunInSta(() =>
     {
         var root = Directory.CreateTempSubdirectory("IronPaw-desktop-application-").FullName;
         try
@@ -197,7 +197,8 @@ public sealed class MainWindowRenderTests
                 host.TranscriptStore.AppendAsync(key, [new(ChatRole.User, "saved")], default).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult();
                 var tools = host.ToolRegistry.ResolveTools(new(ToolProfile.Full, SenderIsOwner: true)).Select(t => t.Descriptor.Name).Order();
                 Assert.AreSequenceEqual(new[] { "current_time", "request_input", "list_files", "read_file", "write_file", "web_navigate", "web_extract_structured",
-                    "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents" }.Order(), tools);
+                    "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents",
+                    "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact" }.Order(), tools);
             }
             using var reopened = DesktopBootstrapper.Build(state, root);
             Assert.IsNotNull(reopened.SessionStore.GetAsync(key, default).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult());

@@ -3,13 +3,22 @@ using System.Text.Json;
 using IronPaw.AgentCore.Abstractions;
 using IronPaw.AgentCore.Persistence;
 using IronPaw.AgentCore.Tools;
+using IronPaw.AgentCore.Knowledge;
 
 namespace IronPaw.AgentCore;
 
 /// <summary>Only mediated file tools are available; the model cannot execute arbitrary code.</summary>
 internal sealed class IsolatedAgentTaskExecutor(IAgentTaskGraphStore graphStore, IWorkflowStore workflowStore,
-    ITaskWorkspaceManager workspaces, ILlmClient llmClient) : IWorkflowTaskExecutor
+    ITaskWorkspaceManager workspaces, ILlmClient llmClient, IKnowledgeGraphService? knowledge = null) : IWorkflowTaskExecutor
 {
+    private async Task<bool> KnowledgeEnabledAsync(CancellationToken ct)
+    {
+        if (knowledge is null) return false;
+        try { return (await knowledge.GetStatusAsync(ct).ConfigureAwait(false)).State != KnowledgeState.Disabled; }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.Text.Json.JsonException)
+        { return false; } // A derived-cache failure cannot remove the task's existing file capabilities.
+    }
+
     public async Task<WorkflowTaskResult> ExecuteAsync(TaskGraphClaim claim, CancellationToken ct)
     {
         var checkpoint = await AgentTaskClaim.RequireAsync(graphStore, claim, verification: false, ct).ConfigureAwait(false);
@@ -39,7 +48,13 @@ internal sealed class IsolatedAgentTaskExecutor(IAgentTaskGraphStore graphStore,
                 return BudgetResult(claim, "The shared graph budget was exhausted during workspace preparation.");
             if (binding.DependencyMode == TaskDependencyMode.AcceptedChanges)
                 await workspaces.ValidateWorkingStateAsync(workspace, (previous?.ToolExecutions ?? []).ToImmutableArray(), deadline.Token).ConfigureAwait(false);
-            var tools = ScopedTaskToolRegistry.Create(workspace, claim.Task.Resources);
+            // Construct from this attempt's files and read grants only. Parent graph metadata and
+            // hidden intermediate nodes never enter the child index. Rebuild before each query.
+            using var scopedKnowledge = await KnowledgeEnabledAsync(deadline.Token).ConfigureAwait(false)
+                ? new KnowledgeGraphService(workspace.WorkspacePath, new MemoryKnowledgeGraphStore(),
+                    readPaths: claim.Task.Resources.ReadPaths.ToArray(), watch: false) : null;
+            if (scopedKnowledge is not null) await scopedKnowledge.SetEnabledAsync(true, deadline.Token).ConfigureAwait(false);
+            var tools = ScopedTaskToolRegistry.Create(workspace, claim.Task.Resources, scopedKnowledge);
             // Projections live outside the model's scoped workspace. The workflow store remains authoritative.
             var runtime = Path.Combine(workspace.AttemptPath, "runtime");
             Directory.CreateDirectory(runtime);

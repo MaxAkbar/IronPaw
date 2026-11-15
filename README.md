@@ -9,6 +9,7 @@ You choose the model and the tools it can use. IronPaw coordinates the work, sho
 ## What you can do
 
 - **Work with files.** Read, create and update files in a chosen working folder.
+- **Map your code.** Enable a local C# and Markdown knowledge graph to trace relationships, inspect sources and explore potential change impact.
 - **Share work between agents.** Delegate focused tasks to coding, review and web-browsing specialists.
 - **Coordinate larger jobs.** Define tasks that depend on one another, share execution limits and verify file changes before accepting them.
 - **Follow the progress.** See tool activity, task status and saved run history in the CLI or desktop app.
@@ -73,6 +74,7 @@ Tool access is configured separately from your model. JavaScript browsing and MC
 | Chat in the terminal and manage sessions | [Interactive mode](docs/tutorials/interactive-mode.md) |
 | Set up a model provider | [Using providers](docs/tutorials/using-providers.md) |
 | Use saved memories and review past runs | [Memory and review](docs/tutorials/memory-and-review.md) |
+| Map code relationships and query project knowledge | [Code knowledge graphs](docs/knowledge-graphs.md) |
 | Coordinate tasks and recover saved work | [CLI workflow controls](src/IronPaw.Cli/README.md#durable-task-graphs) and [Desktop workflow controls](src/IronPaw.Desktop/README.md#workflow-recovery) |
 | Add a custom C# tool | [Creating a skill add-in](docs/tutorials/creating-a-skill-addin.md) and [weather skill example](docs/examples/weather-skill.md) |
 | Connect external tools | [MCP connectors](docs/mcp-connectors.md) |
@@ -140,6 +142,7 @@ For the execution flow and task coordination APIs, see the [core guide](src/Iron
 | [Domain](src/IronPaw.AgentCore.Domain/README.md) | Task validation, dependencies and progress |
 | [Agent core](src/IronPaw.AgentCore/README.md) | Execution, delegation, workflow controls and verification |
 | [Tools](src/IronPaw.AgentCore.Tools/README.md) | Built-in tools, permissions and skill loading |
+| [Knowledge graphs](src/IronPaw.AgentCore.Knowledge/README.md) | Local code/document extraction, graph queries and refresh |
 | [CSharpDB storage](src/IronPaw.AgentCore.Persistence.CSharpDb/README.md) | Application data and durable workflow records |
 | [JSON compatibility](src/IronPaw.AgentCore.Persistence/README.md) | Legacy adapters for migration and existing library consumers |
 | [Providers](src/IronPaw.AgentCore.Providers/README.md) | Model clients and routing |

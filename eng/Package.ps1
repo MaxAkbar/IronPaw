@@ -74,7 +74,13 @@ try {
     New-Item -ItemType Directory -Path $browserOutput | Out-Null
     Get-ChildItem -LiteralPath $executables[0].DirectoryName -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $browserOutput -Recurse }
     Copy-Item -LiteralPath (Join-Path $repository 'eng/Package-Readme.md') -Destination (Join-Path $payload 'README.md')
-    Copy-Item -LiteralPath (Join-Path $repository 'docs') -Destination (Join-Path $payload 'docs') -Recurse
+    # Only package documentation admitted by the source manifest. Locally excluded plans
+    # and notes must not enter a release merely because they reside under docs/.
+    foreach ($documentation in @($currentPaths | Where-Object { $_.StartsWith('docs/') })) {
+        $destination = Join-Path $payload $documentation
+        New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($destination)) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repository $documentation) -Destination $destination
+    }
     if (Test-Path -LiteralPath (Join-Path $repository 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination $payload }
     Copy-Item -LiteralPath (Join-Path $repository 'eng/Verify-Package.ps1') -Destination $payload
     Set-Content -LiteralPath (Join-Path $payload 'Start-IronPaw.cmd') -Encoding ascii -Value '@start "" "%~dp0desktop\IronPaw.Desktop.exe"'

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IronPaw.AgentCore.Abstractions;
+using IronPaw.AgentCore.Knowledge;
 
 namespace IronPaw.AgentCore.Tools;
 
@@ -7,6 +8,9 @@ namespace IronPaw.AgentCore.Tools;
 public static class ScopedTaskToolRegistry
 {
     public static IToolRegistry Create(TaskWorkspace workspace, TaskResourceScope scope)
+        => Create(workspace, scope, null);
+
+    public static IToolRegistry Create(TaskWorkspace workspace, TaskResourceScope scope, IKnowledgeGraphService? knowledge)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(scope);
@@ -17,11 +21,31 @@ public static class ScopedTaskToolRegistry
         TaskWorkspacePaths.NoLinks(workspace.WorkspacePath);
         var reads = scope.ReadPaths.Select(item => TaskWorkspacePaths.Relative(item)).ToArray();
         var writes = scope.WritePaths.Select(item => TaskWorkspacePaths.Relative(item)).ToArray();
-        return new InMemoryToolRegistry([
+        ITool[] fileTools = [
             new ScopedFileTool(new ReadFileTool(workspace.WorkspacePath), workspace.WorkspacePath, reads),
             new ScopedFileTool(new WriteFileTool(workspace.WorkspacePath), workspace.WorkspacePath, writes),
             new ScopedListingTool(workspace.WorkspacePath, reads)
-        ]);
+        ];
+        return new InMemoryToolRegistry(knowledge is null ? fileTools : fileTools.Concat(
+            KnowledgeTool.CreateAll(knowledge).Select(tool => new ScopedKnowledgeTool(tool, knowledge, workspace.WorkspacePath, reads))));
+    }
+
+    private sealed class ScopedKnowledgeTool(ITool inner, IKnowledgeGraphService service, string root, string[] reads) : ITool
+    {
+        public ToolDescriptor Descriptor => inner.Descriptor;
+        public async Task<ToolResult> ExecuteAsync(ToolCall call, ToolExecutionContext context, CancellationToken ct)
+        {
+            var status = await service.GetStatusAsync(ct).ConfigureAwait(false);
+            if (status.WorkspaceId != KnowledgePaths.WorkspaceId(root)) return ToolResult.Error("Knowledge graph belongs to a different task workspace.");
+            if (status.State == KnowledgeState.Disabled) return ToolResult.Success("Knowledge indexing is disabled for this task workspace.", ContentTrust.Local);
+            if (Descriptor.Name != "knowledge_status" && status.State != KnowledgeState.Disabled)
+                await service.RefreshAsync(ct).ConfigureAwait(false);
+            var graph = await service.GetSnapshotAsync(ct).ConfigureAwait(false);
+            if (graph is not null && (graph.Files.Any(f => !Allows(reads, f.Path)) ||
+                graph.Nodes.Any(n => n.Sources.Any(s => !Allows(reads, s.Path))) || graph.Edges.Any(e => !Allows(reads, e.Source.Path))))
+                return ToolResult.Error("Knowledge graph contains files outside the task read scope.");
+            return await inner.ExecuteAsync(call, context, ct).ConfigureAwait(false);
+        }
     }
 
     private static bool Allows(string[] scopes, string path) => scopes.Any(scope => scope == "." ||

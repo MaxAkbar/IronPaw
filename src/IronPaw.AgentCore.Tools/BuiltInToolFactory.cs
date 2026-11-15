@@ -4,6 +4,12 @@ namespace IronPaw.AgentCore.Tools;
 
 public static class BuiltInToolFactory
 {
+    public static IReadOnlyList<ITool> CreateWithKnowledge(string workspaceRoot, IKnowledgeGraphService knowledge,
+        IEnumerable<ITool>? additionalTools = null, IMemoryStore? memoryStore = null,
+        IRunHistoryStore? runHistoryStore = null, IWebBrowserService? webBrowserService = null) =>
+        CreateDefault(workspaceRoot, additionalTools, memoryStore, runHistoryStore, webBrowserService)
+            .Concat(KnowledgeTool.CreateAll(knowledge)).ToArray();
+
     public static IReadOnlyList<ITool> CreateDefault(
         string workspaceRoot,
         IEnumerable<ITool>? additionalTools = null,

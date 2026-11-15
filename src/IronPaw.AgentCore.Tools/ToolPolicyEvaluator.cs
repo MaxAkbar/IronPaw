@@ -13,6 +13,7 @@ public static class ToolPolicyEvaluator
             },
             [ToolProfile.Coding] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
+                "group:knowledge",
                 "group:fs",
                 "group:system",
                 "group:skills",
@@ -32,6 +33,7 @@ public static class ToolPolicyEvaluator
             },
             [ToolProfile.Full] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
+                "group:knowledge",
                 "group:fs",
                 "group:runtime",
                 "group:web",

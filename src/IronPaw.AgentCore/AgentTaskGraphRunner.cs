@@ -15,6 +15,10 @@ public sealed class AgentTaskGraphRunner
 
     public AgentTaskGraphRunner(IAgentTaskGraphStore graphStore, IWorkflowStore workflowStore,
         ITaskWorkspaceManager workspaces, ILlmClient llmClient, ITaskVerificationWorker? verificationWorker = null)
+        : this(graphStore, workflowStore, workspaces, llmClient, verificationWorker, null) { }
+
+    public AgentTaskGraphRunner(IAgentTaskGraphStore graphStore, IWorkflowStore workflowStore,
+        ITaskWorkspaceManager workspaces, ILlmClient llmClient, ITaskVerificationWorker? verificationWorker, IKnowledgeGraphService? knowledge)
     {
         _store = graphStore ?? throw new ArgumentNullException(nameof(graphStore));
         ArgumentNullException.ThrowIfNull(workflowStore);
@@ -25,7 +29,7 @@ public sealed class AgentTaskGraphRunner
         if (!ReferenceEquals(graphStore, workflowStore))
             throw new ArgumentException("Graph and workflow storage must share one atomic store instance.", nameof(workflowStore));
         _scheduler = new TaskGraphScheduler(graphStore,
-            new IsolatedAgentTaskExecutor(graphStore, workflowStore, workspaces, llmClient),
+            new IsolatedAgentTaskExecutor(graphStore, workflowStore, workspaces, llmClient, knowledge),
             new ArtifactIntegrityTaskVerifier(graphStore, workflowStore, workspaces),
             new TaskCommandVerificationRunner(graphStore, workflowStore, workspaces, verificationWorker));
     }

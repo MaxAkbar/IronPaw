@@ -914,6 +914,8 @@ internal sealed record CliOptions(
         AnsiConsole.WriteLine();
         AnsiConsole.Write(table);
         AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Text("Local code knowledge graph: " + KnowledgeCommands.Help));
+        AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Environment Variables[/]");
         AnsiConsole.MarkupLine("  [white]OPENAI_API_KEY[/]");
         AnsiConsole.MarkupLine("  [white]ANTHROPIC_API_KEY[/]");

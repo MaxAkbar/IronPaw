@@ -1,0 +1,77 @@
+<UserControl x:Class="IronPaw.Desktop.KnowledgeGraphView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="View_OnLoaded" Unloaded="View_OnUnloaded" Background="#F7F9FC" Foreground="#203047">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="*" /><RowDefinition Height="160" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Explore your code" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,4" />
+            <TextBlock x:Name="GraphStatus" Text="Indexing is disabled. Enable it to map this working folder locally."
+                       TextWrapping="Wrap" AutomationProperties.Name="Knowledge graph status" />
+            <WrapPanel>
+                <Button x:Name="EnableGraph" Content="Enable" Click="Enable_OnClick" />
+                <Button x:Name="DisableGraph" Content="Disable" Click="Disable_OnClick" />
+                <Button x:Name="RefreshGraph" Content="Refresh" Click="Refresh_OnClick" />
+                <Button x:Name="CancelGraph" Content="Cancel refresh" Click="Cancel_OnClick" IsEnabled="False" />
+                <Button x:Name="ExportGraph" Content="Export…" Click="Export_OnClick" />
+            </WrapPanel>
+        </StackPanel>
+        <DockPanel Grid.Row="1" Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Search" Click="Search_OnClick" Margin="8,4,0,12" />
+            <TextBox x:Name="GraphSearch" ToolTip="Search symbols, files, or a question" KeyDown="Search_OnKeyDown"
+                     AutomationProperties.Name="Search code knowledge graph" />
+        </DockPanel>
+        <StackPanel Grid.Row="2">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <ComboBox x:Name="ProjectFilter" SelectionChanged="Filter_OnChanged" DisplayMemberPath="Label" AutomationProperties.Name="Filter by project" />
+                <ComboBox x:Name="NamespaceFilter" Grid.Column="1" Margin="6,4,0,12" SelectionChanged="Filter_OnChanged" DisplayMemberPath="Label" AutomationProperties.Name="Filter by namespace" />
+                <ComboBox x:Name="CommunityFilter" Grid.Column="2" Margin="6,4,0,12" SelectionChanged="Filter_OnChanged" DisplayMemberPath="Label" AutomationProperties.Name="Filter by community" />
+            </Grid>
+            <WrapPanel Margin="0,-8,0,4">
+                <Button Content="Potential impact" Click="Impact_OnClick" />
+                <Button Content="Start path here" Click="StartPath_OnClick" />
+                <Button Content="Path to selected" Click="Path_OnClick" />
+                <TextBlock x:Name="GraphCount" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </WrapPanel>
+        </StackPanel>
+        <TabControl Grid.Row="3">
+            <TabItem Header="Map">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom">
+                        <TextBlock DockPanel.Dock="Left" Text="Zoom" VerticalAlignment="Center" Margin="4" />
+                        <Slider x:Name="GraphZoom" Minimum="0.3" Maximum="2" Value="0.65" ValueChanged="Zoom_OnChanged"
+                                AutomationProperties.Name="Graph zoom" Margin="8" />
+                    </DockPanel>
+                    <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  PreviewMouseDown="Pan_OnMouseDown" PreviewMouseMove="Pan_OnMouseMove" PreviewMouseUp="Pan_OnMouseUp">
+                        <Canvas x:Name="GraphCanvas" Width="1600" Height="1000" Background="#F2F6FB"
+                                AutomationProperties.Name="Code relationships map. Use the Nodes tab for a keyboard accessible list." />
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Nodes">
+                <DataGrid x:Name="GraphNodes" IsReadOnly="True" AutoGenerateColumns="False" SelectionMode="Single"
+                          SelectionChanged="Node_OnSelected" EnableRowVirtualization="True" CanUserAddRows="False"
+                          AutomationProperties.Name="Accessible knowledge graph nodes">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Symbol / document" Binding="{Binding QualifiedName}" Width="*" />
+                        <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="70" />
+                        <DataGridTextColumn Header="Links" Binding="{Binding Degree}" Width="55" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Coverage">
+                <TextBox x:Name="GraphCoverage" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                         VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Knowledge graph coverage diagnostics" />
+            </TabItem>
+        </TabControl>
+        <TextBox Grid.Row="4" x:Name="GraphSource" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"
+                 Text="Select a node to inspect its source and relationships. Drag with the middle mouse button to pan."
+                 AutomationProperties.Name="Selected graph node source and relationship evidence" />
+    </Grid>
+</UserControl>

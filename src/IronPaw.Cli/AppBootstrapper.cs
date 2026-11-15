@@ -3,6 +3,7 @@ using IronPaw.AgentCore.Abstractions;
 using IronPaw.AgentCore.Persistence.CSharpDb;
 using IronPaw.AgentCore.Providers;
 using IronPaw.AgentCore.Tools;
+using IronPaw.AgentCore.Knowledge;
 using IronPaw.AgentCore.Mcp;
 using IronPaw.AgentCore.Browser;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,6 +74,8 @@ internal static class AppBootstrapper
         BootstrapPaths paths, bool legacyEnvironment)
     {
         RegisterStores(services, paths.StateRoot, messageTtlDays);
+        services.AddSingleton<IKnowledgeGraphService>(_ => new KnowledgeGraphService(paths.WorkspaceRoot,
+            new CSharpDbKnowledgeGraphStore(KnowledgePaths.DatabasePath(paths.StateRoot, paths.WorkspaceRoot))));
         services.AddSingleton<IWorkflowStore>(_ => CSharpDbWorkflowStore.OpenAsync(
             ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot)).GetAwaiter().GetResult());
 
@@ -86,8 +89,9 @@ internal static class AppBootstrapper
 
         services.AddSingleton<InMemoryToolRegistry>(sp =>
         {
-            var builtInTools = BuiltInToolFactory.CreateDefault(
+            var builtInTools = BuiltInToolFactory.CreateWithKnowledge(
                 paths.WorkspaceRoot,
+                sp.GetRequiredService<IKnowledgeGraphService>(),
                 sp.GetRequiredService<SkillAddinLoadResult>().SkillTools,
                 sp.GetRequiredService<IMemoryStore>(),
                 sp.GetRequiredService<IRunHistoryStore>(),
@@ -105,7 +109,8 @@ internal static class AppBootstrapper
         services.AddSingleton(sp => new TaskGraphHostController(
             (IAgentTaskGraphStore)sp.GetRequiredService<IWorkflowStore>(),
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<ILlmClient>(), paths.WorkspaceRoot,
-            Path.Combine(Path.GetDirectoryName(ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot))!, "task-workspaces")));
+            Path.Combine(Path.GetDirectoryName(ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot))!, "task-workspaces"),
+            null, sp.GetRequiredService<IKnowledgeGraphService>()));
         services.AddSingleton<ITranscriptSanitizer, TranscriptSanitizer>();
         services.AddSingleton<IToolResultTruncator, ToolResultTruncator>();
         services.AddSingleton<ISystemPromptBuilder, DefaultSystemPromptBuilder>();
@@ -216,6 +221,9 @@ internal sealed class AppBootstrap : IDisposable
         AgentRegistry = _serviceProvider.GetRequiredService<IAgentRegistry>();
         MessageBus = _serviceProvider.GetRequiredService<IAgentMessageBus>();
         WebBrowserService = _serviceProvider.GetRequiredService<IWebBrowserService>();
+        try { Task.Run(() => Knowledge.InitializeAsync(CancellationToken.None)).GetAwaiter().GetResult(); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
+        { /* Optional cache failure is reported by knowledge_status; file-based work remains available. */ }
     }
 
     public IResumableAgentOrchestrator Orchestrator { get; }
@@ -225,6 +233,7 @@ internal sealed class AppBootstrap : IDisposable
     public IronPawSettings Settings => _serviceProvider.GetRequiredService<IronPawSettings>();
     public McpHost? Connectors => _serviceProvider.GetService<McpHost>();
     public BrowserRuntime Browser => _serviceProvider.GetRequiredService<BrowserRuntime>();
+    public IKnowledgeGraphService Knowledge => _serviceProvider.GetRequiredService<IKnowledgeGraphService>();
 
     public IAgentTaskGraphStore TaskGraphStore => (IAgentTaskGraphStore)WorkflowStore;
 

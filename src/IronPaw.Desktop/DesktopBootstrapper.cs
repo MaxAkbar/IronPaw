@@ -4,6 +4,7 @@ using IronPaw.AgentCore.Abstractions;
 using IronPaw.AgentCore.Persistence.CSharpDb;
 using IronPaw.AgentCore.Providers;
 using IronPaw.AgentCore.Tools;
+using IronPaw.AgentCore.Knowledge;
 using IronPaw.AgentCore.Mcp;
 using IronPaw.AgentCore.Browser;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,8 @@ internal static class DesktopBootstrapper
     private static void ConfigureServices(IServiceCollection services, DesktopPaths paths)
     {
         services.AddSingleton(new DesktopWorkspace(paths.WorkspaceRoot));
+        services.AddSingleton<IKnowledgeGraphService>(_ => new KnowledgeGraphService(paths.WorkspaceRoot,
+            new CSharpDbKnowledgeGraphStore(KnowledgePaths.DatabasePath(paths.StateRoot, paths.WorkspaceRoot))));
         var skillLoadResult = SkillAddinLoader.LoadFromDirectories(
         [
             Path.Combine(paths.WorkspaceRoot, "addins", "skills"),
@@ -81,8 +84,9 @@ internal static class DesktopBootstrapper
 
         services.AddSingleton<InMemoryToolRegistry>(sp =>
         {
-            var tools = BuiltInToolFactory.CreateDefault(
+            var tools = BuiltInToolFactory.CreateWithKnowledge(
                 paths.WorkspaceRoot,
+                sp.GetRequiredService<IKnowledgeGraphService>(),
                 sp.GetRequiredService<SkillAddinLoadResult>().SkillTools,
                 runHistoryStore: sp.GetRequiredService<IRunHistoryStore>(),
                 webBrowserService: sp.GetRequiredService<IWebBrowserService>());
@@ -104,7 +108,8 @@ internal static class DesktopBootstrapper
             (IAgentTaskGraphStore)sp.GetRequiredService<IWorkflowStore>(),
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<ILlmClient>(),
             paths.WorkspaceRoot,
-            Path.Combine(Path.GetDirectoryName(ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot))!, "task-workspaces")));
+            Path.Combine(Path.GetDirectoryName(ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot))!, "task-workspaces"),
+            null, sp.GetRequiredService<IKnowledgeGraphService>()));
         services.AddSingleton<ITranscriptSanitizer, TranscriptSanitizer>();
         services.AddSingleton<IToolResultTruncator, ToolResultTruncator>();
         services.AddSingleton<ISystemPromptBuilder, DefaultSystemPromptBuilder>();
@@ -175,6 +180,10 @@ internal sealed class DesktopBootstrap : IDisposable
         // Ensure runtime tools are registered at startup.
         Orchestrator = _serviceProvider.GetRequiredService<IResumableAgentOrchestrator>();
         SkillLoadResult = _serviceProvider.GetRequiredService<SkillAddinLoadResult>();
+        if (Knowledge is { } knowledge)
+            try { Task.Run(() => knowledge.InitializeAsync(CancellationToken.None)).GetAwaiter().GetResult(); }
+            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException or TimeoutException)
+            { /* Optional cache failure is reported in the Knowledge graph tab. */ }
     }
 
     public IResumableAgentOrchestrator Orchestrator { get; }
@@ -193,6 +202,7 @@ internal sealed class DesktopBootstrap : IDisposable
     public BrowserRuntime? Browser => _serviceProvider.GetService<BrowserRuntime>();
     public IAgentRegistry AgentRegistry => _serviceProvider.GetRequiredService<IAgentRegistry>();
     public string? WorkspaceRoot => _serviceProvider.GetService<DesktopWorkspace>()?.Root;
+    public IKnowledgeGraphService? Knowledge => _serviceProvider.GetService<IKnowledgeGraphService>();
 
     public IronPawSettings Settings => _serviceProvider.GetService<IronPawSettings>() ?? new();
 

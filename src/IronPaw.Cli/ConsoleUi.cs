@@ -18,6 +18,7 @@ internal static class ConsoleUi
 
     public static void RenderInteractiveHelp()
     {
+        AnsiConsole.MarkupLine("  [white]/knowledge[/] Enable, refresh, query, trace paths, or export the local code graph");
         AnsiConsole.MarkupLine("[bold]Interactive commands[/]");
         AnsiConsole.MarkupLine("  [white]/help[/]       Show this command list");
         AnsiConsole.MarkupLine("  [white]/settings[/]   Show current run settings");

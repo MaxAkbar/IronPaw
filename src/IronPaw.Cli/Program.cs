@@ -6,6 +6,13 @@ using IronPaw.AgentCore.Mcp;
 using IronPaw.AgentCore.Browser;
 using Spectre.Console;
 
+if (args.FirstOrDefault() == "knowledge")
+{
+    using var knowledgeCancellation = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; knowledgeCancellation.Cancel(); };
+    return await KnowledgeCommands.ExecuteStandaloneAsync(args[1..], knowledgeCancellation.Token);
+}
+
 if (args.FirstOrDefault() == "--smoke-test")
 {
     try { CliOptions.RejectRemovedOptions(args); }
@@ -229,6 +236,14 @@ try
         {
             ConsoleUi.RenderWarning("Interactive session closed.");
             return 0;
+        }
+
+        if (promptOrCommand.Trim().Split(' ', 2)[0].Equals("/knowledge", StringComparison.OrdinalIgnoreCase))
+        {
+            try { await KnowledgeCommands.ExecuteAsync(bootstrap.Knowledge, KnowledgeCommands.ParseInteractive(promptOrCommand), Console.Out, cancellation.Token); }
+            catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException)
+            { ConsoleUi.RenderError(error.Message); }
+            continue;
         }
 
         if (InteractiveCommandHandler.TryHandle(

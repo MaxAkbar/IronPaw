@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     {
         _bootstrap = bootstrap;
         InitializeComponent();
+        KnowledgeView.Bind(_bootstrap.Knowledge, _bootstrap.WorkspaceRoot);
         Events = new ObservableCollection<string>();
         DataContext = this;
         WorkspaceTextBlock.Text = _bootstrap.WorkspaceRoot is { } folder ? "Working folder: " + folder : "Working folder selected by the host";

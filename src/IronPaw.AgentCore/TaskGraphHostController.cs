@@ -18,12 +18,17 @@ public sealed class TaskGraphHostController
     private readonly IWorkflowStore _workflows;
     private readonly ILlmClient _client;
     private readonly ITaskWorkspaceManager _workspaces;
+    private readonly IKnowledgeGraphService? _knowledge;
     private readonly ConcurrentDictionary<string, AgentTaskGraphRunner> _active = new(StringComparer.Ordinal);
     public string WorkspaceRoot { get; }
     public string WorkspaceStoreRoot { get; }
 
     public TaskGraphHostController(IAgentTaskGraphStore graphStore, IWorkflowStore workflowStore,
         ILlmClient llmClient, string workspaceRoot, string workspaceStoreRoot, ITaskWorkspaceManager? workspaces = null)
+        : this(graphStore, workflowStore, llmClient, workspaceRoot, workspaceStoreRoot, workspaces, null) { }
+
+    public TaskGraphHostController(IAgentTaskGraphStore graphStore, IWorkflowStore workflowStore,
+        ILlmClient llmClient, string workspaceRoot, string workspaceStoreRoot, ITaskWorkspaceManager? workspaces, IKnowledgeGraphService? knowledge)
     {
         ArgumentNullException.ThrowIfNull(graphStore);
         ArgumentNullException.ThrowIfNull(workflowStore);
@@ -33,6 +38,7 @@ public sealed class TaskGraphHostController
         _graphs = graphStore;
         _workflows = workflowStore;
         _client = llmClient;
+        _knowledge = knowledge;
         _workspaces = workspaces ?? new GitTaskWorkspaceManager();
         WorkspaceRoot = Root(workspaceRoot);
         WorkspaceStoreRoot = Root(workspaceStoreRoot);
@@ -223,7 +229,7 @@ public sealed class TaskGraphHostController
 
     private AgentTaskGraphRunner Runner(IEnumerable<TaskVerificationProfile> profiles, bool allowLocalVerification) =>
         new(_graphs, _workflows, _workspaces, _client, allowLocalVerification
-            ? new TrustedLocalTaskVerificationWorker(profiles, TaskVerificationAuthority.TrustedLocalProcess) : null);
+            ? new TrustedLocalTaskVerificationWorker(profiles, TaskVerificationAuthority.TrustedLocalProcess) : null, _knowledge);
 
     private async Task<TaskGraphCheckpoint> ExecuteAsync(string graphId, AgentTaskGraphRunner runner,
         Func<Task<TaskGraphCheckpoint>> execute)
