@@ -5,6 +5,7 @@ using IronPaw.Cli;
 using IronPaw.AgentCore.Mcp;
 using IronPaw.AgentCore.Browser;
 using Spectre.Console;
+using IronPaw.AgentCore.Knowledge;
 
 if (args.FirstOrDefault() == "knowledge")
 {
@@ -212,6 +213,7 @@ try
             options.ResolveWorkflowBudget(),
             bootstrap.Connectors,
             bootstrap.Browser,
+            bootstrap.SessionKnowledge,
             cancellation.Token);
 
         return runExitCode;
@@ -240,7 +242,16 @@ try
 
         if (promptOrCommand.Trim().Split(' ', 2)[0].Equals("/knowledge", StringComparison.OrdinalIgnoreCase))
         {
-            try { await KnowledgeCommands.ExecuteAsync(bootstrap.Knowledge, KnowledgeCommands.ParseInteractive(promptOrCommand), Console.Out, cancellation.Token); }
+            try
+            {
+                var knowledgeArguments = KnowledgeCommands.ParseInteractive(promptOrCommand);
+                if (knowledgeArguments.FirstOrDefault() == "session")
+                {
+                    if (knowledgeArguments.Length < 3) throw new ArgumentException(KnowledgeCommands.SessionHelp);
+                    await KnowledgeCommands.ExecuteSessionAsync(bootstrap.SessionKnowledge, new(knowledgeArguments[1]), knowledgeArguments[2..], Console.Out, cancellation.Token);
+                }
+                else await KnowledgeCommands.ExecuteAsync(bootstrap.Knowledge, knowledgeArguments, Console.Out, cancellation.Token);
+            }
             catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException)
             { ConsoleUi.RenderError(error.Message); }
             continue;
@@ -285,6 +296,7 @@ try
             options.ResolveWorkflowBudget(),
             bootstrap.Connectors,
             bootstrap.Browser,
+            bootstrap.SessionKnowledge,
             cancellation.Token);
 
         if (runExitCode is 130)
@@ -364,6 +376,7 @@ static async Task<int> RunSingleAsync(
     WorkflowBudget? workflowBudget,
     McpHost? connectors,
     BrowserRuntime browser,
+    ISessionKnowledgeProvider sessionKnowledge,
     CancellationToken ct)
 {
     var requestedRunId = RunId.New();
@@ -382,7 +395,8 @@ static async Task<int> RunSingleAsync(
             RequestedRunId: requestedRunId,
             AutoCreateSkills: autoCreateSkills,
             ApprovalRequiredTools: browser.RequireApprovals(connectors?.RequireApprovals(approvalRequiredTools) ?? approvalRequiredTools),
-            Budget: workflowBudget);
+            Budget: workflowBudget)
+        { EnableSessionKnowledge = await SessionKnowledgeAccess.IsEnabledAsync(sessionKnowledge, sessionKey, CallerIdentity.LocalOwner(), ct) };
 
         var result = await orchestrator.RunAsync(request, eventSink, ct);
         retainBrowser = result.Status is AgentRunStatus.AwaitingInput or AgentRunStatus.Paused;

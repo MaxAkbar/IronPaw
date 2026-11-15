@@ -10,6 +10,7 @@ You choose the model and the tools it can use. IronPaw coordinates the work, sho
 
 - **Work with files.** Read, create and update files in a chosen working folder.
 - **Map your code.** Enable a local C# and Markdown knowledge graph to trace relationships, inspect sources and explore potential change impact.
+- **Revisit a conversation.** Query a session's recorded messages, tool receipts and run status, with links back to the original evidence.
 - **Share work between agents.** Delegate focused tasks to coding, review and web-browsing specialists.
 - **Coordinate larger jobs.** Define tasks that depend on one another, share execution limits and verify file changes before accepting them.
 - **Follow the progress.** See tool activity, task status and saved run history in the CLI or desktop app.
@@ -75,6 +76,7 @@ Tool access is configured separately from your model. JavaScript browsing and MC
 | Set up a model provider | [Using providers](docs/tutorials/using-providers.md) |
 | Use saved memories and review past runs | [Memory and review](docs/tutorials/memory-and-review.md) |
 | Map code relationships and query project knowledge | [Code knowledge graphs](docs/knowledge-graphs.md) |
+| Search the current conversation and its tool evidence | [Conversation and session knowledge](docs/session-knowledge.md) |
 | Coordinate tasks and recover saved work | [CLI workflow controls](src/IronPaw.Cli/README.md#durable-task-graphs) and [Desktop workflow controls](src/IronPaw.Desktop/README.md#workflow-recovery) |
 | Add a custom C# tool | [Creating a skill add-in](docs/tutorials/creating-a-skill-addin.md) and [weather skill example](docs/examples/weather-skill.md) |
 | Connect external tools | [MCP connectors](docs/mcp-connectors.md) |

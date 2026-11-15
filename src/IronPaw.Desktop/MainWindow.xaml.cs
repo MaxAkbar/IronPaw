@@ -9,6 +9,7 @@ using IronPaw.AgentCore.Providers;
 using IronPaw.AgentCore.Tools;
 using IronPaw.AgentCore.Mcp;
 using IronPaw.AgentCore.Browser;
+using IronPaw.AgentCore.Knowledge;
 
 namespace IronPaw.Desktop;
 
@@ -34,7 +35,8 @@ public partial class MainWindow : Window
     {
         _bootstrap = bootstrap;
         InitializeComponent();
-        KnowledgeView.Bind(_bootstrap.Knowledge, _bootstrap.WorkspaceRoot);
+        KnowledgeView.Bind(_bootstrap.Knowledge, _bootstrap.WorkspaceRoot, _bootstrap.SessionKnowledge,
+            () => new SessionKey(string.IsNullOrWhiteSpace(SessionKeyTextBox.Text) ? "default" : SessionKeyTextBox.Text.Trim()));
         Events = new ObservableCollection<string>();
         DataContext = this;
         WorkspaceTextBlock.Text = _bootstrap.WorkspaceRoot is { } folder ? "Working folder: " + folder : "Working folder selected by the host";
@@ -104,7 +106,11 @@ public partial class MainWindow : Window
                 ToolPolicy: browser?.Grant(policy) ?? policy,
                 Caller: CallerIdentity.LocalOwner(), RequestedRunId: runId, Budget: budget,
                 ApprovalRequiredTools: browser?.RequireApprovals(connectors?.RequireApprovals(approvalTools) ?? approvalTools) ?? connectors?.RequireApprovals(approvalTools) ?? approvalTools);
-        await ExecuteRunAsync(runId, async ct => await _orchestrator.RunAsync(request, _eventSink, ct));
+        await ExecuteRunAsync(runId, async ct =>
+        {
+            var enabled = await SessionKnowledgeAccess.IsEnabledAsync(_bootstrap.SessionKnowledge, sessionKey, request.Caller, ct);
+            return await _orchestrator.RunAsync(request with { EnableSessionKnowledge = enabled }, _eventSink, ct);
+        });
     }
 
     private async void CancelButton_OnClick(object sender, RoutedEventArgs e) =>

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace IronPaw.AgentCore.Abstractions;
 
 public enum WorkflowStatus
@@ -43,11 +45,19 @@ public sealed record WorkflowModelDelta(string Kind, string? Text = null,
 
 public sealed record WorkflowModelCall(string Fingerprint,
     IReadOnlyList<WorkflowModelDelta>? Response = null, string? SystemPrompt = null,
-    IReadOnlyList<WorkflowModelAttempt>? Attempts = null);
+    IReadOnlyList<WorkflowModelAttempt>? Attempts = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RecordedAt { get; init; }
+}
 
 public sealed record WorkflowToolExecution(string ExecutionId, ToolCall Call,
     ToolResult? Result = null, string? ReconciliationNote = null,
-    WorkflowToolState State = WorkflowToolState.Started, string? ChildRunId = null);
+    WorkflowToolState State = WorkflowToolState.Started, string? ChildRunId = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RecordedAt { get; init; }
+}
 
 /// <summary>The versioned durable source of truth. Session/history stores are projections.</summary>
 public sealed record WorkflowCheckpoint(

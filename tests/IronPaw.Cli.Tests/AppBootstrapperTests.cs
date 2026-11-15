@@ -118,7 +118,8 @@ public sealed class AppBootstrapperTests
             var names = first.ToolRegistry.ResolveTools(new(ToolProfile.Full, SenderIsOwner: true)).Select(t => t.Descriptor.Name).Order().ToArray();
             Assert.AreSequenceEqual(new[] { "current_time", "request_input", "list_files", "read_file", "write_file", "web_navigate", "web_extract_structured",
                 "save_memory", "recall_memory", "forget_memory", "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents",
-                "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact" }.Order(), names);
+                "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact",
+                "session_knowledge_status", "session_knowledge_query", "session_knowledge_explain", "session_knowledge_path", "session_knowledge_source" }.Order(), names);
         }
         using var reopened = Build();
         Assert.IsNotNull(await reopened.SessionStore.GetAsync(key, default));

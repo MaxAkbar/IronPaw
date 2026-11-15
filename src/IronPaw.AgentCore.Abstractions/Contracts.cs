@@ -425,7 +425,12 @@ public sealed record AgentRunRequest(
     RunId? RootRunId = null,
     WorkflowBudget? Budget = null,
     IReadOnlyCollection<string>? ApprovalRequiredTools = null,
-    RunId? RequestedRunId = null);
+    RunId? RequestedRunId = null)
+{
+    // Absent on older accepted requests: preserve their tool catalogs and model fingerprints.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableSessionKnowledge { get; init; }
+}
 
 /// <summary>Tracks completion of the execution loop. Artifact verification is separate.</summary>
 public enum AgentRunStatus

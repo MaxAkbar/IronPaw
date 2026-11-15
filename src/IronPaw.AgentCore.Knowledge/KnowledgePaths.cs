@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using IronPaw.AgentCore.Abstractions;
 
 namespace IronPaw.AgentCore.Knowledge;
 
@@ -13,6 +14,9 @@ public static class KnowledgePaths
     }
     public static string DatabasePath(string stateRoot, string workspaceRoot) =>
         Path.Combine(Path.GetFullPath(stateRoot), "knowledge", WorkspaceId(workspaceRoot), "knowledge.cdb");
+    public static string SessionDatabasePath(string stateRoot, KnowledgeSessionScope scope) =>
+        Path.Combine(Path.GetFullPath(stateRoot), "knowledge", scope.WorkspaceId, "sessions", SessionId(scope), "knowledge.cdb");
+    public static string SessionId(KnowledgeSessionScope scope) => Digest($"{scope.WorkspaceId}\0{scope.SessionId}\0{scope.CallerId}\0{scope.CallerIsOwner}");
     public static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string Relative(string path)
     {

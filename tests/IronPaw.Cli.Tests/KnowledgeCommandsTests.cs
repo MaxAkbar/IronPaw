@@ -10,6 +10,37 @@ namespace IronPaw.Cli.Tests;
 public sealed class KnowledgeCommandsTests
 {
     [TestMethod]
+    public async Task ConversationCommandsReadOnlyTheSelectedSessionAndExportMessageReferences()
+    {
+        var root = Directory.CreateTempSubdirectory("IronPaw-session-cli-").FullName;
+        try
+        {
+            await using var workflows = await CSharpDbWorkflowStore.OpenAsync(Path.Combine(root, "workflows.cdb"));
+            var caller = CallerIdentity.LocalOwner(); var session = new SessionKey("selected"); var now = DateTimeOffset.UtcNow;
+            var request = new AgentRunRequest(session, "We selected CSharpDB for durable receipts.", "local", "fixture", new(ToolProfile.Coding), caller);
+            await workflows.CreateAsync(new("one", "one", null, "task", request, now, now), default);
+            var provider = new SessionKnowledgeProvider(root, workflows, _ => new MemoryKnowledgeGraphStore());
+            var output = new StringWriter();
+            Assert.AreEqual(0, await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["enable"], output, default));
+            output.GetStringBuilder().Clear();
+            Assert.AreEqual(0, await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["query", "durable receipts"], output, default));
+            Assert.Contains("CSharpDB", output.ToString());
+            var snapshot = (await provider.GetSession(session, caller).GetSnapshotAsync(default))!;
+            var user = snapshot.Nodes.Single(n => n.Sources[0].Reference?.Role == ChatRole.User);
+            output.GetStringBuilder().Clear();
+            Assert.AreEqual(0, await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["source", user.Id], output, default));
+            Assert.Contains("durable receipts", output.ToString());
+            Assert.AreEqual(2, await KnowledgeCommands.ExecuteSessionAsync(provider, new("other"), ["source", user.Id], TextWriter.Null, default));
+            var export = Path.Combine(root, "export");
+            Assert.AreEqual(0, await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["export", export], TextWriter.Null, default));
+            Assert.Contains("Session:", await File.ReadAllTextAsync(Path.Combine(export, "GRAPH_REPORT.md")));
+            await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["disable"], TextWriter.Null, default);
+            Assert.AreEqual(2, await KnowledgeCommands.ExecuteSessionAsync(provider, session, ["query", "receipts"], TextWriter.Null, default));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public async Task EnableQueryPathExportDisableAndReopenNeedNoProviderOrWorkflowStore()
     {
         var root = Directory.CreateTempSubdirectory("IronPaw-knowledge-cli-").FullName;

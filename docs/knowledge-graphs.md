@@ -1,5 +1,7 @@
 # Code knowledge graphs
 
+For committed messages, tool receipts and run history, choose **Current conversation** in the Knowledge graph tab. See [conversation and session knowledge](session-knowledge.md) for enablement and access boundaries.
+
 IronPaw can map a working folder's C# source and Markdown into a local knowledge graph. Use it to find symbols, follow calls and references, inspect possible change impact, and explore related documentation. Indexing and queries use no AI service or embeddings.
 
 ## Enable a working folder

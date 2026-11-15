@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using IronPaw.AgentCore.Abstractions;
 using IronPaw.AgentCore;
 using IronPaw.AgentCore.Persistence.CSharpDb;
+using IronPaw.AgentCore.Knowledge;
 using IronPaw.Desktop;
 using IronPaw.AgentCore.Tools;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IronPaw.Desktop.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class MainWindowRenderTests
 {
     [TestMethod]
@@ -32,6 +34,8 @@ public sealed class MainWindowRenderTests
             application, application, new InMemoryToolRegistry([]), new ToolExecutor(),
             new ToolSchemaNormalizer(), client, new TranscriptSanitizer(), new ToolResultTruncator(), new DefaultSystemPromptBuilder(),
             runHistoryStore: application, workflowStore: store);
+        var knowledge = new SessionKnowledgeProvider(directory.FullName, store, _ => new MemoryKnowledgeGraphStore());
+        Task.Run(() => knowledge.GetSession(new("default"), CallerIdentity.LocalOwner()).SetEnabledAsync(true, default)).GetAwaiter().GetResult();
         MainWindow? window = null;
         try
         {
@@ -44,6 +48,7 @@ public sealed class MainWindowRenderTests
                     DateTimeOffset.UtcNow, Status: WorkflowStatus.Interrupted, Budget: new()), default)).GetAwaiter().GetResult();
             }
             var services = new ServiceCollection().AddSingleton<IResumableAgentOrchestrator>(runtime).AddSingleton<IWorkflowStore>(store)
+                .AddSingleton<ISessionKnowledgeProvider>(knowledge)
                 .AddSingleton(new SkillAddinLoadResult([], [], [])).BuildServiceProvider();
             window = new MainWindow(new DesktopBootstrap(services))
             {
@@ -76,6 +81,7 @@ public sealed class MainWindowRenderTests
             }).GetAwaiter().GetResult();
             Assert.IsNull(saved.LeaseOwner);
             Assert.AreEqual(AgentRunStatus.Succeeded, saved.Result!.Status);
+            Assert.AreEqual(!resume, saved.Request.EnableSessionKnowledge);
             Assert.AreEqual(HeldLocalClient.Response, saved.Result.FinalAssistantMessage);
             Assert.AreEqual(1, saved.Usage!.ModelCalls);
             Assert.IsFalse(((Button)window.FindName("RunButton")).IsEnabled);
@@ -198,7 +204,8 @@ public sealed class MainWindowRenderTests
                 var tools = host.ToolRegistry.ResolveTools(new(ToolProfile.Full, SenderIsOwner: true)).Select(t => t.Descriptor.Name).Order();
                 Assert.AreSequenceEqual(new[] { "current_time", "request_input", "list_files", "read_file", "write_file", "web_navigate", "web_extract_structured",
                     "review_runs", "review_run_detail", "create_skill", "send_agent_message", "read_agent_messages", "invoke_agent", "list_agents",
-                    "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact" }.Order(), tools);
+                    "knowledge_status", "knowledge_query", "knowledge_explain", "knowledge_path", "knowledge_impact",
+                    "session_knowledge_status", "session_knowledge_query", "session_knowledge_explain", "session_knowledge_path", "session_knowledge_source" }.Order(), tools);
             }
             using var reopened = DesktopBootstrapper.Build(state, root);
             Assert.IsNotNull(reopened.SessionStore.GetAsync(key, default).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult());

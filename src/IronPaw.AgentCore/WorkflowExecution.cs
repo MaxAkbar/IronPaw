@@ -225,7 +225,7 @@ internal sealed class WorkflowExecution(IWorkflowStore store, WorkflowCheckpoint
         WorkflowToolExecution execution, ToolResult result)
     {
         var completed = executions.ToArray();
-        completed[index] = execution with { Result = result, State = WorkflowToolState.Completed };
+        completed[index] = execution with { Result = result, State = WorkflowToolState.Completed, RecordedAt = DateTimeOffset.UtcNow };
         Checkpoint = Checkpoint with { ToolExecutions = completed };
         // Preserve a returned outcome even if cancellation races with its return.
         using var commitCt = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -326,7 +326,7 @@ internal sealed class WorkflowExecution(IWorkflowStore store, WorkflowCheckpoint
             call = completedCalls[index];
             attempts = call.Attempts!.ToList();
             attempts[^1] = attempts[^1] with { State = WorkflowReservationState.Settled };
-            completedCalls[index] = call with { Response = deltas.ToArray(), Attempts = attempts.ToArray() };
+            completedCalls[index] = call with { Response = deltas.ToArray(), Attempts = attempts.ToArray(), RecordedAt = DateTimeOffset.UtcNow };
             Checkpoint = Checkpoint with { ModelCalls = completedCalls };
             using var responseCt = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await SaveAsync("model_completed", responseCt.Token);

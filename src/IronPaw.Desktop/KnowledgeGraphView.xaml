@@ -8,7 +8,13 @@
             <RowDefinition Height="*" /><RowDefinition Height="160" />
         </Grid.RowDefinitions>
         <StackPanel>
-            <TextBlock Text="Explore your code" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,4" />
+            <DockPanel>
+                <ComboBox x:Name="GraphSourceMode" DockPanel.Dock="Right" SelectedIndex="0" SelectionChanged="SourceMode_OnChanged"
+                          AutomationProperties.Name="Knowledge source" MinWidth="160" Margin="8,0,0,4">
+                    <ComboBoxItem Content="Code and docs" /><ComboBoxItem Content="Current conversation" />
+                </ComboBox>
+                <TextBlock x:Name="GraphTitle" Text="Explore your code" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,4" />
+            </DockPanel>
             <TextBlock x:Name="GraphStatus" Text="Indexing is disabled. Enable it to map this working folder locally."
                        TextWrapping="Wrap" AutomationProperties.Name="Knowledge graph status" />
             <WrapPanel>
@@ -32,7 +38,7 @@
                 <ComboBox x:Name="CommunityFilter" Grid.Column="2" Margin="6,4,0,12" SelectionChanged="Filter_OnChanged" DisplayMemberPath="Label" AutomationProperties.Name="Filter by community" />
             </Grid>
             <WrapPanel Margin="0,-8,0,4">
-                <Button Content="Potential impact" Click="Impact_OnClick" />
+                <Button x:Name="ImpactGraph" Content="Potential impact" Click="Impact_OnClick" />
                 <Button Content="Start path here" Click="StartPath_OnClick" />
                 <Button Content="Path to selected" Click="Path_OnClick" />
                 <TextBlock x:Name="GraphCount" VerticalAlignment="Center" TextWrapping="Wrap" />

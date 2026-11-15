@@ -81,6 +81,9 @@ internal static class DesktopBootstrapper
         // Resolve it off the dispatcher so synchronous DI construction cannot deadlock WPF.
         services.AddSingleton<IWorkflowStore>(_ => Task.Run(() => CSharpDbWorkflowStore.OpenAsync(
             ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot))).GetAwaiter().GetResult());
+        services.AddSingleton<ISessionKnowledgeProvider>(sp => new SessionKnowledgeProvider(paths.WorkspaceRoot,
+            sp.GetRequiredService<IWorkflowStore>(), scope => new CSharpDbKnowledgeGraphStore(KnowledgePaths.SessionDatabasePath(paths.StateRoot, scope)),
+            sp.GetRequiredService<IKnowledgeGraphService>()));
 
         services.AddSingleton<InMemoryToolRegistry>(sp =>
         {
@@ -90,7 +93,7 @@ internal static class DesktopBootstrapper
                 sp.GetRequiredService<SkillAddinLoadResult>().SkillTools,
                 runHistoryStore: sp.GetRequiredService<IRunHistoryStore>(),
                 webBrowserService: sp.GetRequiredService<IWebBrowserService>());
-            return new InMemoryToolRegistry(tools);
+            return new InMemoryToolRegistry(tools.Concat(SessionKnowledgeTool.CreateAll(sp.GetRequiredService<ISessionKnowledgeProvider>())));
         });
         services.AddSingleton<IToolRegistry>(sp => sp.GetRequiredService<InMemoryToolRegistry>());
         services.AddSingleton<IToolRegistrar>(sp => sp.GetRequiredService<InMemoryToolRegistry>());
@@ -203,6 +206,7 @@ internal sealed class DesktopBootstrap : IDisposable
     public IAgentRegistry AgentRegistry => _serviceProvider.GetRequiredService<IAgentRegistry>();
     public string? WorkspaceRoot => _serviceProvider.GetService<DesktopWorkspace>()?.Root;
     public IKnowledgeGraphService? Knowledge => _serviceProvider.GetService<IKnowledgeGraphService>();
+    public ISessionKnowledgeProvider? SessionKnowledge => _serviceProvider.GetService<ISessionKnowledgeProvider>();
 
     public IronPawSettings Settings => _serviceProvider.GetService<IronPawSettings>() ?? new();
 

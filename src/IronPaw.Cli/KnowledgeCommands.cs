@@ -9,6 +9,7 @@ namespace IronPaw.Cli;
 internal static class KnowledgeCommands
 {
     public const string Help = "knowledge enable|disable|status|refresh|query <text>|explain <node>|path <from> <to>|impact <node>|export <new-directory> [--workspace <path>] [--state-root <path>]";
+    public const string SessionHelp = "knowledge session <session-id> enable|disable|status|refresh|query <text>|explain <node>|path <from> <to>|source <node>|export <new-directory> [--workspace <path>] [--state-root <path>]";
     public static async Task<int> ExecuteStandaloneAsync(string[] arguments, CancellationToken ct)
     {
         var values = new List<string>();
@@ -26,6 +27,14 @@ internal static class KnowledgeCommands
                 else values.Add(arguments[i]);
             if (!Directory.Exists(root)) throw new ArgumentException("Workspace directory does not exist.");
             using var service = new KnowledgeGraphService(root, new CSharpDbKnowledgeGraphStore(KnowledgePaths.DatabasePath(state, root)), watch: false);
+            if (values.FirstOrDefault() == "session")
+            {
+                if (values.Count < 3) throw new ArgumentException("Usage: " + SessionHelp);
+                await using var workflows = await CSharpDbWorkflowStore.OpenAsync(AppBootstrapper.ResolveWorkflowDatabasePath(state, root), ct);
+                var sessions = new SessionKnowledgeProvider(root, workflows,
+                    scope => new CSharpDbKnowledgeGraphStore(KnowledgePaths.SessionDatabasePath(state, scope)), service);
+                return await ExecuteSessionAsync(sessions, new(values[1]), values.Skip(2).ToArray(), Console.Out, ct);
+            }
             var status = await service.GetStatusAsync(ct);
             if (status.State == KnowledgeState.Stale && values.FirstOrDefault() is not ("disable" or "enable" or "refresh" or "help" or "--help"))
                 await service.RefreshAsync(ct);
@@ -37,7 +46,7 @@ internal static class KnowledgeCommands
     }
     public static async Task<int> ExecuteAsync(IKnowledgeGraphService service, string[] arguments, TextWriter output, CancellationToken ct)
     {
-        if (arguments.Length == 0 || arguments[0] is "--help" or "help") { await output.WriteLineAsync(Help); return 0; }
+        if (arguments.Length == 0 || arguments[0] is "--help" or "help") { await output.WriteLineAsync(Help); await output.WriteLineAsync(SessionHelp); return 0; }
         var operation = arguments[0];
         var expected = operation switch { "enable" or "disable" or "status" or "refresh" => 1, "query" or "explain" or "impact" or "export" => 2, "path" => 3, _ => -1 };
         if (arguments.Length != expected) throw new ArgumentException("Usage: " + Help);
@@ -78,5 +87,22 @@ internal static class KnowledgeCommands
         if (quoted) throw new ArgumentException("Unclosed double quote in knowledge command.");
         if (word.Length > 0) words.Add(word.ToString());
         return words.Skip(1).ToArray();
+    }
+
+    public static async Task<int> ExecuteSessionAsync(ISessionKnowledgeProvider sessions, SessionKey session,
+        string[] arguments, TextWriter output, CancellationToken ct)
+    {
+        var service = sessions.GetSession(session, CallerIdentity.LocalOwner());
+        if (arguments.FirstOrDefault() == "impact") throw new ArgumentException("Conversation graphs support query, explain, path and source; impact is a code operation.");
+        if (arguments.FirstOrDefault() == "source")
+        {
+            if (arguments.Length != 2) throw new ArgumentException("Usage: " + SessionHelp);
+            var node = (await service.GetSnapshotAsync(ct))?.Nodes.FirstOrDefault(n => n.Id == arguments[1]);
+            var source = node?.Sources.FirstOrDefault(s => s.Reference is not null);
+            var document = source is not null && service is IKnowledgeSourceResolver resolver ? await resolver.ResolveSourceAsync(source, ct) : null;
+            if (document is null) { await output.WriteLineAsync("No source is available for this node in the selected session."); return 2; }
+            await output.WriteLineAsync(JsonSerializer.Serialize(KnowledgePresentation.BoundSource(document), KnowledgePresentation.Json)); return 0;
+        }
+        return await ExecuteAsync(service, arguments, output, ct);
     }
 }

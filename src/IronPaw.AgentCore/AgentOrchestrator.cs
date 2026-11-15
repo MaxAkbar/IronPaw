@@ -21,6 +21,9 @@ public sealed partial class AgentOrchestrator : IResumableAgentOrchestrator
     private readonly IRunHistoryStore? _runHistoryStore;
     private readonly IWorkflowStore? _workflowStore;
 
+    private IReadOnlyList<ITool> ResolveRunTools(AgentRunRequest request) => _toolRegistry.ResolveTools(request.ToolPolicy)
+        .Where(tool => request.EnableSessionKnowledge || !tool.Descriptor.Group.Equals("group:session-knowledge", StringComparison.OrdinalIgnoreCase)).ToArray();
+
     public AgentOrchestrator(
         ISessionLaneScheduler laneScheduler,
         ISessionStore sessionStore,
@@ -265,7 +268,7 @@ public sealed partial class AgentOrchestrator : IResumableAgentOrchestrator
         }
 
         // Initial resolution for the diagnostic event only.
-        var initialTools = _toolRegistry.ResolveTools(effectiveRequest.ToolPolicy);
+        var initialTools = ResolveRunTools(effectiveRequest);
         var routeResult = await TryRouteWithDelegatesAsync(
             effectiveRequest,
             transcript,
@@ -308,7 +311,7 @@ public sealed partial class AgentOrchestrator : IResumableAgentOrchestrator
             savedInLastIteration = false;
 
             // Re-resolve tools every round so dynamically registered tools become visible.
-            var tools = _toolRegistry.ResolveTools(effectiveRequest.ToolPolicy);
+            var tools = ResolveRunTools(effectiveRequest);
             var toolMap = tools.ToDictionary(tool => tool.Descriptor.Name, StringComparer.OrdinalIgnoreCase);
             var systemPrompt = _promptBuilder.BuildPrompt(effectiveRequest, tools);
 
@@ -973,7 +976,7 @@ public sealed partial class AgentOrchestrator : IResumableAgentOrchestrator
         RunProgress progress,
         CancellationToken ct)
     {
-        var tools = _toolRegistry.ResolveTools(request.ToolPolicy);
+        var tools = ResolveRunTools(request);
         var createSkillTool = tools.FirstOrDefault(tool =>
             tool.Descriptor.Name.Equals("create_skill", StringComparison.OrdinalIgnoreCase));
 

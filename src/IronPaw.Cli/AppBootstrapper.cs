@@ -78,6 +78,9 @@ internal static class AppBootstrapper
             new CSharpDbKnowledgeGraphStore(KnowledgePaths.DatabasePath(paths.StateRoot, paths.WorkspaceRoot))));
         services.AddSingleton<IWorkflowStore>(_ => CSharpDbWorkflowStore.OpenAsync(
             ResolveWorkflowDatabasePath(paths.StateRoot, paths.WorkspaceRoot)).GetAwaiter().GetResult());
+        services.AddSingleton<ISessionKnowledgeProvider>(sp => new SessionKnowledgeProvider(paths.WorkspaceRoot,
+            sp.GetRequiredService<IWorkflowStore>(), scope => new CSharpDbKnowledgeGraphStore(KnowledgePaths.SessionDatabasePath(paths.StateRoot, scope)),
+            sp.GetRequiredService<IKnowledgeGraphService>()));
 
         var skillLoadResult = SkillAddinLoader.LoadFromDirectories(
         [
@@ -96,7 +99,8 @@ internal static class AppBootstrapper
                 sp.GetRequiredService<IMemoryStore>(),
                 sp.GetRequiredService<IRunHistoryStore>(),
                 sp.GetRequiredService<IWebBrowserService>());
-            return new InMemoryToolRegistry(builtInTools.Concat(sp.GetService<McpHost>()?.Tools ?? []));
+            return new InMemoryToolRegistry(builtInTools.Concat(sp.GetService<McpHost>()?.Tools ?? [])
+                .Concat(SessionKnowledgeTool.CreateAll(sp.GetRequiredService<ISessionKnowledgeProvider>())));
         });
         services.AddSingleton<IToolRegistry>(sp => sp.GetRequiredService<InMemoryToolRegistry>());
         services.AddSingleton<IToolRegistrar>(sp => sp.GetRequiredService<InMemoryToolRegistry>());
@@ -234,6 +238,7 @@ internal sealed class AppBootstrap : IDisposable
     public McpHost? Connectors => _serviceProvider.GetService<McpHost>();
     public BrowserRuntime Browser => _serviceProvider.GetRequiredService<BrowserRuntime>();
     public IKnowledgeGraphService Knowledge => _serviceProvider.GetRequiredService<IKnowledgeGraphService>();
+    public ISessionKnowledgeProvider SessionKnowledge => _serviceProvider.GetRequiredService<ISessionKnowledgeProvider>();
 
     public IAgentTaskGraphStore TaskGraphStore => (IAgentTaskGraphStore)WorkflowStore;
 

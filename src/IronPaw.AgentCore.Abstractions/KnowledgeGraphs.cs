@@ -1,17 +1,40 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace IronPaw.AgentCore.Abstractions;
 
 public enum KnowledgeState { Disabled, Building, Ready, Stale, Failed }
 public enum KnowledgeProvenance { Syntax, Semantic, Inferred }
 
-public sealed record KnowledgeSource(string Path, int Line, int Column, int EndLine, string Sha256);
+public sealed record KnowledgeSource(string Path, int Line, int Column, int EndLine, string Sha256)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public KnowledgeReference? Reference { get; init; }
+}
+public sealed record KnowledgeReference(string Kind, string Id, string RunId, string SessionId,
+    ChatRole? Role = null, DateTimeOffset? RecordedAt = null, int? Revision = null);
+public sealed record KnowledgeSessionScope(string WorkspaceId, string SessionId, string CallerId, bool CallerIsOwner);
+public sealed record KnowledgeSourceDocument(string Title, string Content, ContentTrust Trust, bool Truncated = false);
+public interface IKnowledgeSourceResolver
+{
+    Task<KnowledgeSourceDocument?> ResolveSourceAsync(KnowledgeSource source, CancellationToken ct);
+}
+public interface ISessionKnowledgeProvider
+{
+    IKnowledgeGraphService GetSession(SessionKey session, CallerIdentity caller);
+}
 public sealed record KnowledgeFile(string Path, string Sha256);
 public sealed record KnowledgeDiagnostic(string Path, string Message);
 public sealed record KnowledgeProgress(int Completed, int Total, string Activity);
 public sealed record KnowledgeNode(string Id, string Kind, string Name, string QualifiedName,
     string Project, string Namespace, ImmutableArray<KnowledgeSource> Sources,
-    string Community = "", int Degree = 0);
+    string Community = "", int Degree = 0)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Text { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TextTruncated { get; init; }
+}
 public sealed record KnowledgeEdge(string Id, string From, string To, string Kind,
     KnowledgeProvenance Provenance, KnowledgeSource Source, string Reason);
 public sealed record KnowledgeCommunity(string Id, string Label, int Nodes);
@@ -20,7 +43,11 @@ public sealed record KnowledgeSnapshot(int SchemaVersion, string ExtractorVersio
     string Generation, DateTimeOffset CreatedAt, ImmutableArray<KnowledgeFile> Files,
     ImmutableArray<KnowledgeNode> Nodes, ImmutableArray<KnowledgeEdge> Edges,
     ImmutableArray<KnowledgeDiagnostic> Diagnostics, ImmutableArray<KnowledgeCommunity> Communities,
-    KnowledgeMetrics Metrics);
+    KnowledgeMetrics Metrics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public KnowledgeSessionScope? SessionScope { get; init; }
+}
 public sealed record KnowledgeWorkspaceState(long Revision = 0, bool Enabled = false, string? Generation = null);
 public sealed record KnowledgeStatus(KnowledgeState State, string WorkspaceId, string? Generation,
     DateTimeOffset? CreatedAt, int Files, int Nodes, int Edges, KnowledgeProgress? Progress = null,

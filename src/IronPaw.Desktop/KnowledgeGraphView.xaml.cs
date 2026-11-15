@@ -19,6 +19,10 @@ public partial class KnowledgeGraphView : UserControl
     private sealed record Choice(string Id, string Label);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private IKnowledgeGraphService? _service;
+    private IKnowledgeGraphService? _codeService;
+    private ISessionKnowledgeProvider? _sessions;
+    private Func<SessionKey>? _sessionKey;
+    private string? _selectedSession;
     private string? _root;
     private KnowledgeSnapshot? _snapshot;
     private KnowledgeResult? _query;
@@ -38,8 +42,11 @@ public partial class KnowledgeGraphView : UserControl
         _timer.Tick += async (_, _) => { if (IsVisible && !_polling) await PollAsync(); };
     }
     public void Bind(IKnowledgeGraphService? service, string? workspaceRoot)
+        => Bind(service, workspaceRoot, null, null);
+
+    public void Bind(IKnowledgeGraphService? service, string? workspaceRoot, ISessionKnowledgeProvider? sessions, Func<SessionKey>? sessionKey)
     {
-        _service = service; _root = workspaceRoot;
+        _service = _codeService = service; _root = workspaceRoot; _sessions = sessions; _sessionKey = sessionKey;
         EnableGraph.IsEnabled = service is not null;
         DisableGraph.IsEnabled = RefreshGraph.IsEnabled = ExportGraph.IsEnabled = service is not null;
         if (service is null) GraphStatus.Text = "Knowledge indexing is unavailable in this host.";
@@ -48,28 +55,34 @@ public partial class KnowledgeGraphView : UserControl
     private void View_OnUnloaded(object sender, RoutedEventArgs e) { _timer.Stop(); _drawing?.Cancel(); _operation?.Cancel(); }
     private async Task PollAsync()
     {
-        if (_service is null || _polling) return;
+        if (_polling) return;
+        SelectSource();
+        if (_service is null) return;
+        var service = _service;
         _polling = true;
         try
         {
-            var status = await _service.GetStatusAsync(CancellationToken.None);
-            GraphStatus.Text = $"{status.State} · {status.Files} files · {status.Nodes} nodes · {status.Edges} relationships" +
+            var status = await service.GetStatusAsync(CancellationToken.None);
+            if (service != _service) return;
+            GraphStatus.Text = $"{status.State} · " + (ConversationMode ? $"session {_selectedSession} · " : $"{status.Files} files · ") + $"{status.Nodes} nodes · {status.Edges} relationships" +
                 (status.Progress is { } p ? $"\n{p.Activity} ({p.Completed}/{p.Total})" : "") +
                 (status.Error is { } error ? "\n" + error : "");
-            if (status.State == KnowledgeState.Disabled) GraphStatus.Text += "\nEnable to map C# and Markdown locally. No model calls are used.";
+            if (status.State == KnowledgeState.Disabled) GraphStatus.Text += ConversationMode
+                ? "\nEnable to index this session's committed messages and tool receipts. No model extraction is used."
+                : "\nEnable to map C# and Markdown locally. No model calls are used.";
             EnableGraph.IsEnabled = _operation is null && status.State == KnowledgeState.Disabled;
             DisableGraph.IsEnabled = status.State != KnowledgeState.Disabled;
             RefreshGraph.IsEnabled = _operation is null && status.State != KnowledgeState.Disabled;
             ExportGraph.IsEnabled = status.Generation is not null && status.State != KnowledgeState.Disabled;
             if (status.State == KnowledgeState.Disabled)
             {
-                _drawing?.Cancel(); ++_selectionVersion; _selected = null; _pathStart = null;
-                _snapshot = null; _query = null; GraphCanvas.Children.Clear(); GraphNodes.ItemsSource = null;
-                GraphCoverage.Clear(); GraphSource.Clear(); GraphCount.Text = "";
+                ClearGraph();
             }
             else if (status.Generation is not null && status.Generation != _snapshot?.Generation)
             {
-                _snapshot = await _service.GetSnapshotAsync(CancellationToken.None);
+                var snapshot = await service.GetSnapshotAsync(CancellationToken.None);
+                if (service != _service) return;
+                _snapshot = snapshot;
                 _query = null;
                 FillFilters();
                 GraphCoverage.Text = _snapshot is null ? "" : string.Join(Environment.NewLine, _snapshot.Diagnostics.Select(d => $"{d.Path}: {d.Message}"));
@@ -77,8 +90,36 @@ public partial class KnowledgeGraphView : UserControl
             }
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException or TimeoutException)
-        { GraphStatus.Text = "Knowledge graph: " + error.Message; }
+        {
+            if (service != _service) return;
+            if (ConversationMode) ClearGraph();
+            GraphStatus.Text = "Knowledge graph: " + error.Message;
+        }
         finally { _polling = false; }
+    }
+    private void ClearGraph()
+    {
+        _drawing?.Cancel(); ++_selectionVersion; _selected = null; _pathStart = null;
+        _snapshot = null; _query = null; GraphCanvas.Children.Clear(); GraphNodes.ItemsSource = null;
+        GraphCoverage.Clear(); GraphSource.Clear(); GraphCount.Text = "";
+    }
+    private bool ConversationMode => GraphSourceMode?.SelectedIndex == 1;
+    private void SelectSource()
+    {
+        var session = ConversationMode ? _sessionKey?.Invoke() : null;
+        var selected = !ConversationMode ? _codeService : session is { } key ? _sessions?.GetSession(key, CallerIdentity.LocalOwner()) : null;
+        if (selected == _service && _selectedSession == session?.Value) return;
+        _operation?.Cancel(); ClearGraph();
+        _service = selected; _selectedSession = session?.Value;
+        GraphTitle.Text = ConversationMode ? "Explore this conversation" : "Explore your code";
+        ImpactGraph.IsEnabled = !ConversationMode;
+        GraphSearch.ToolTip = ConversationMode ? "Search recorded messages, tool receipts and code references" : "Search symbols, files or a question";
+        if (selected is null) GraphStatus.Text = "This knowledge source is unavailable in this host.";
+    }
+    private async void SourceMode_OnChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (GraphCanvas is null || !ReferenceEquals(e.Source, GraphSourceMode)) return;
+        SelectSource(); await PollAsync();
     }
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
@@ -96,7 +137,7 @@ public partial class KnowledgeGraphView : UserControl
     {
         _operation?.Cancel();
         try { if (_service is not null) { await _service.SetEnabledAsync(false, CancellationToken.None); await PollAsync(); } }
-        catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or TimeoutException)
+        catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException or TimeoutException)
         { GraphStatus.Text = "Could not disable knowledge indexing: " + error.Message; }
     }
     private async void Refresh_OnClick(object sender, RoutedEventArgs e) => await RunAsync(ct => _service!.RefreshAsync(ct));
@@ -126,14 +167,23 @@ public partial class KnowledgeGraphView : UserControl
         if (_service is null) return;
         await RunAsync(async ct =>
         {
-            _query = string.IsNullOrWhiteSpace(GraphSearch.Text) ? null : await _service.QueryAsync(new("query", GraphSearch.Text, MaxNodes: 200, MaxEdges: 500, MaxChars: 50_000), ct);
+            var service = _service;
+            var query = string.IsNullOrWhiteSpace(GraphSearch.Text) ? null : await service.QueryAsync(new("query", GraphSearch.Text, MaxNodes: 200, MaxEdges: 500, MaxChars: 50_000), ct);
+            if (service != _service || ct.IsCancellationRequested) return;
+            _query = query;
             await DrawAsync();
         });
     }
     private async void Impact_OnClick(object sender, RoutedEventArgs e)
     {
         if (_selected is null || _service is null) return;
-        await RunAsync(async ct => { _query = await _service.QueryAsync(new("impact", _selected.Id, MaxNodes: 200, MaxEdges: 500, MaxChars: 50_000), ct); await DrawAsync(); });
+        var service = _service; var selected = _selected.Id;
+        await RunAsync(async ct =>
+        {
+            var query = await service.QueryAsync(new("impact", selected, MaxNodes: 200, MaxEdges: 500, MaxChars: 50_000), ct);
+            if (service != _service || ct.IsCancellationRequested) return;
+            _query = query; await DrawAsync();
+        });
     }
     private void StartPath_OnClick(object sender, RoutedEventArgs e)
     {
@@ -143,15 +193,21 @@ public partial class KnowledgeGraphView : UserControl
     private async void Path_OnClick(object sender, RoutedEventArgs e)
     {
         if (_selected is null || _service is null || _pathStart is null) { GraphCount.Text = "Choose a start node, then select a target."; return; }
-        await RunAsync(async ct => { _query = await _service.QueryAsync(new("path", From: _pathStart, To: _selected.Id, MaxChars: 50_000), ct); await DrawAsync(); });
+        var service = _service; var from = _pathStart; var to = _selected.Id;
+        await RunAsync(async ct =>
+        {
+            var query = await service.QueryAsync(new("path", From: from, To: to, MaxChars: 50_000), ct);
+            if (service != _service || ct.IsCancellationRequested) return;
+            _query = query; await DrawAsync();
+        });
     }
     private void FillFilters()
     {
         _filtering = true;
         try
         {
-            ProjectFilter.ItemsSource = new[] { new Choice("", "All projects") }.Concat((_snapshot?.Nodes ?? []).Select(n => n.Project).Where(p => p.Length > 0).Distinct().Order().Select(p => new Choice(p, System.IO.Path.GetFileNameWithoutExtension(p))));
-            NamespaceFilter.ItemsSource = new[] { new Choice("", "All namespaces") }.Concat((_snapshot?.Nodes ?? []).Select(n => n.Namespace).Where(n => n.Length > 0).Distinct().Order().Select(n => new Choice(n, n)));
+            ProjectFilter.ItemsSource = new[] { new Choice("", ConversationMode ? "All runs / projects" : "All projects") }.Concat((_snapshot?.Nodes ?? []).Select(n => n.Project).Where(p => p.Length > 0).Distinct().Order().Select(p => new Choice(p, System.IO.Path.GetFileNameWithoutExtension(p))));
+            NamespaceFilter.ItemsSource = new[] { new Choice("", ConversationMode ? "All roles / namespaces" : "All namespaces") }.Concat((_snapshot?.Nodes ?? []).Select(n => n.Namespace).Where(n => n.Length > 0).Distinct().Order().Select(n => new Choice(n, n)));
             CommunityFilter.ItemsSource = new[] { new Choice("", "All communities") }.Concat((_snapshot?.Communities ?? []).OrderByDescending(c => c.Nodes).Select(c => new Choice(c.Id, c.Label)));
             ProjectFilter.SelectedIndex = NamespaceFilter.SelectedIndex = CommunityFilter.SelectedIndex = 0;
         }
@@ -189,7 +245,7 @@ public partial class KnowledgeGraphView : UserControl
                 var highlighted = _query is not null && _query.Edges.Any(e => e.Id == edge.Id) && _query.Message?.StartsWith("Shortest", StringComparison.Ordinal) == true;
                 var color = highlighted ? Brushes.DarkOrange : edge.Provenance == KnowledgeProvenance.Inferred ? Brushes.DarkViolet : Brushes.SlateGray;
                 var line = new System.Windows.Shapes.Line { X1 = from.X, Y1 = from.Y, X2 = to.X, Y2 = to.Y, Stroke = color,
-                    StrokeThickness = highlighted ? 3 : 1, Opacity = 0.7, ToolTip = $"{edge.Kind} · {edge.Provenance}\n{edge.Source.Path}:{edge.Source.Line}\n{edge.Reason}" };
+                    StrokeThickness = highlighted ? 3 : 1, Opacity = 0.7, ToolTip = $"{edge.Kind} · {edge.Provenance}\n{KnowledgePresentation.Citation(edge.Source)}\n{edge.Reason}" };
                 if (edge.Provenance == KnowledgeProvenance.Inferred) line.StrokeDashArray = new DoubleCollection([4, 3]);
                 GraphCanvas.Children.Add(line);
                 var delta = to - from;
@@ -229,8 +285,19 @@ public partial class KnowledgeGraphView : UserControl
         var version = ++_selectionVersion;
         var details = new StringBuilder($"{node.QualifiedName}\n{node.Id}\n");
         foreach (var edge in _snapshot.Edges.Where(edge => edge.From == node.Id || edge.To == node.Id).Take(30))
-            details.AppendLine($"{edge.From} --{edge.Kind}--> {edge.To} [{edge.Provenance}] {edge.Source.Path}:{edge.Source.Line}");
-        if (node.Sources.FirstOrDefault() is { } source && _root is not null)
+            details.AppendLine($"{edge.From} --{edge.Kind}--> {edge.To} [{edge.Provenance}] {KnowledgePresentation.Citation(edge.Source)}");
+        if (node.Sources.FirstOrDefault() is { Reference: not null } conversationSource && _service is IKnowledgeSourceResolver resolver)
+        {
+            try
+            {
+                var document = await resolver.ResolveSourceAsync(conversationSource, CancellationToken.None);
+                details.AppendLine(document is null ? "\nThe saved source changed or is no longer available in this session." :
+                    "\n" + document.Title + "\n\n" + document.Content + (document.Truncated ? "\n[Source preview truncated]" : ""));
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException or TimeoutException)
+            { details.AppendLine("Conversation source unavailable: " + error.Message); }
+        }
+        else if (node.Sources.FirstOrDefault() is { Reference: null } source && _root is not null)
         {
             try
             {

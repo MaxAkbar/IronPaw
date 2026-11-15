@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IronPaw.Desktop.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class TaskGraphDesktopTests
 {
     [TestMethod]

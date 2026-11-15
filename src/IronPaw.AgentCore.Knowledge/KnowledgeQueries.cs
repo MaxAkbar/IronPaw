@@ -21,7 +21,7 @@ public sealed class KnowledgeQueries
         _nodes = snapshot.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         _outgoing = snapshot.Edges.GroupBy(e => e.From).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
         _incoming = snapshot.Edges.GroupBy(e => e.To).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
-        _search = snapshot.Nodes.Select(node => (node, Tokens(node.QualifiedName + " " + node.Name).ToHashSet(StringComparer.OrdinalIgnoreCase))).ToArray();
+        _search = snapshot.Nodes.Select(node => (node, Tokens(node.QualifiedName + " " + node.Name + " " + node.Text).ToHashSet(StringComparer.OrdinalIgnoreCase))).ToArray();
     }
     public KnowledgeResult Execute(KnowledgeQuery query, KnowledgeStatus status, CancellationToken ct)
     {
@@ -165,6 +165,18 @@ public sealed class KnowledgeQueries
 public static class KnowledgePresentation
 {
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+    public static KnowledgeSourceDocument BoundSource(KnowledgeSourceDocument document, int maxChars = 12_000)
+    {
+        if (document.Title.Length > 512) document = document with { Title = document.Title[..512], Truncated = true };
+        while (JsonSerializer.Serialize(document, Json).Length > maxChars)
+        {
+            if (document.Content.Length == 0) throw new ArgumentException("Output limit too small for source metadata.");
+            document = document with { Content = document.Content[..(document.Content.Length / 2)], Truncated = true };
+        }
+        return document;
+    }
+    public static string Citation(KnowledgeSource source) => source.Reference is { } reference
+        ? $"{reference.Kind} {reference.Id} · session {reference.SessionId}" : $"{source.Path}:{source.Line}";
     public static KnowledgeResult Bound(KnowledgeResult result, int maxChars)
     {
         var limitedSources = result.Nodes.Concat(result.Candidates).Any(node => node.Sources.Length > 8);
@@ -182,6 +194,11 @@ public static class KnowledgePresentation
     public static string Report(KnowledgeSnapshot snapshot)
     {
         var text = new StringBuilder("# IronPaw knowledge graph\n\n");
+        if (snapshot.SessionScope is { } scope)
+        {
+            text.AppendLine($"Session: `{Clean(scope.SessionId)}` · Caller: `{Clean(scope.CallerId)}`");
+            text.AppendLine("\nSources are committed conversation/workflow receipts. Roles and provenance do not establish that a statement is true.\n");
+        }
         text.AppendLine($"Generation: `{snapshot.Generation}` · Created: {snapshot.CreatedAt:O}");
         text.AppendLine($"\n{snapshot.Files.Length} files · {snapshot.Nodes.Length} nodes · {snapshot.Edges.Length} relationships");
         text.AppendLine($"\nBuild: {snapshot.Metrics.BuildMilliseconds} ms · Managed memory: {snapshot.Metrics.ManagedMemoryBytes} bytes · Reused syntax trees: {snapshot.Metrics.ReusedSyntaxTrees}");
@@ -195,6 +212,7 @@ public static class KnowledgePresentation
         text.AppendLine("\nStatic relationships and potential dispatch are evidence for investigation, not proof of runtime behavior.");
         return text.ToString();
     }
-    private static string Citations(KnowledgeNode node) => string.Join(", ", node.Sources.Select(s => $"{Clean(s.Path)}:{s.Line}"));
+    private static string Citations(KnowledgeNode node) => string.Join(", ", node.Sources.Select(s => s.Reference is { } reference
+        ? $"{Clean(reference.Kind)} {Clean(reference.Id)} (session {Clean(reference.SessionId)})" : $"{Clean(s.Path)}:{s.Line}"));
     private static string Clean(string value) => value.Replace('\r', ' ').Replace('\n', ' ');
 }
