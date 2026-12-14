@@ -4,7 +4,7 @@
     <Compile Include="..\Shared\LocalReleaseSmoke.cs" Link="LocalReleaseSmoke.cs" />
     <ProjectReference Include="..\IronPaw.AgentCore.Browser\IronPaw.AgentCore.Browser.csproj" />
     <ProjectReference Include="..\IronPaw.AgentCore.Mcp\IronPaw.AgentCore.Mcp.csproj" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
