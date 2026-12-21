@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\IronPaw.AgentCore.Abstractions\IronPaw.AgentCore.Abstractions.csproj" />
     <ProjectReference Include="..\IronPaw.AgentCore.Tools\IronPaw.AgentCore.Tools.csproj" />
-    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageReference Include="JsonSchema.Net" Version="9.7.3" />
     <!-- The SDK uses minimum versions; pin the current stable AI abstractions. -->
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
